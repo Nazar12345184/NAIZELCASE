@@ -477,12 +477,12 @@ Deno.serve(async (request) => {
 
             const body = await request.json();
             const amount = Number(body.amount);
-            if (!Number.isFinite(amount) || amount < 10 || amount > 25000) {
-                return jsonResponse({ error: "Вкажи суму від 10 до 25000 ₴." }, 400, siteOrigin);
+            if (!Number.isFinite(amount) || amount < 20 || amount > 25000) {
+                return jsonResponse({ error: "Вкажи суму від 20 до 25000 ₴." }, 400, siteOrigin);
             }
 
-            const merchantAccount = Deno.env.get("WAYFORPAY_MERCHANT_ACCOUNT") ?? "";
-            const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET") ?? "";
+            const merchantAccount = Deno.env.get("WAYFORPAY_MERCHANT_ACCOUNT")?.trim() ?? "";
+            const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET")?.trim() ?? "";
             if (!merchantAccount || !merchantSecretKey) {
                 throw new Error("WayForPay secrets are not configured.");
             }
@@ -500,6 +500,7 @@ Deno.serve(async (request) => {
             const redirectUrl = new URL("account.html", siteOrigin);
             redirectUrl.searchParams.set("topup", "success");
             const callbackUrl = `${supabaseUrl}/functions/v1/steam-auth?action=topup_callback`;
+            // WayForPay expects the host name here, without scheme or port.
             const domain = new URL(siteOrigin).hostname;
             const orderReference = topup.id;
             const orderDate = Math.floor(Date.now() / 1000);
@@ -520,24 +521,14 @@ Deno.serve(async (request) => {
             ].join(";");
             const merchantSignature = hmacMd5(signatureData, merchantSecretKey);
 
-            const { error: invoiceUpdateError } = await admin
-                .from("balance_topups")
-                .update({
-                    invoice_id: orderReference,
-                    status: "processing",
-                    provider_status: "created",
-                    page_url: "https://secure.wayforpay.com/pay"
-                })
-                .eq("id", topup.id);
-            if (invoiceUpdateError) {
-                throw invoiceUpdateError;
-            }
-
-            return jsonResponse({
-                checkoutUrl: "https://secure.wayforpay.com/pay",
-                invoiceId: orderReference,
-                fields: {
+            const invoiceResponse = await fetch("https://api.wayforpay.com/api", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    transactionType: "CREATE_INVOICE",
+                    apiVersion: 1,
                     merchantAccount,
+                    merchantAuthType: "SimpleSignature",
                     merchantDomainName: domain,
                     merchantSignature,
                     orderReference,
@@ -545,12 +536,36 @@ Deno.serve(async (request) => {
                     amount: amountText,
                     currency,
                     productName: [productName],
-                    productCount: ["1"],
+                    productCount: [1],
                     productPrice: [amountText],
                     serviceUrl: callbackUrl,
                     returnUrl: redirectUrl.toString(),
                     language: "UA"
-                }
+                })
+            });
+            const invoiceResult = await invoiceResponse.json();
+            const checkoutUrl = String(invoiceResult.invoiceUrl ?? "");
+            if (!invoiceResponse.ok || !checkoutUrl) {
+                const providerReason = String(invoiceResult.reason ?? invoiceResult.reasonCode ?? "");
+                throw new Error(`WayForPay не створив рахунок${providerReason ? ` (${providerReason})` : ""}.`);
+            }
+
+            const { error: invoiceUpdateError } = await admin
+                .from("balance_topups")
+                .update({
+                    invoice_id: orderReference,
+                    status: "processing",
+                    provider_status: "created",
+                    page_url: checkoutUrl
+                })
+                .eq("id", topup.id);
+            if (invoiceUpdateError) {
+                throw invoiceUpdateError;
+            }
+
+            return jsonResponse({
+                checkoutUrl,
+                invoiceId: orderReference
             }, 200, siteOrigin);
         }
 
@@ -657,6 +672,51 @@ Deno.serve(async (request) => {
                 return jsonResponse({ error: "Рахунок не знайдено." }, 404, siteOrigin);
             }
 
+            if (topup.status !== "finalized") {
+                const merchantAccount = Deno.env.get("WAYFORPAY_MERCHANT_ACCOUNT") ?? "";
+                const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET") ?? "";
+                if (merchantAccount && merchantSecretKey) {
+                    const merchantSignature = hmacMd5(
+                        `${merchantAccount};${invoiceId}`,
+                        merchantSecretKey
+                    );
+                    const statusResponse = await fetch("https://api.wayforpay.com/api", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            transactionType: "CHECK_STATUS",
+                            merchantAccount,
+                            orderReference: invoiceId,
+                            merchantSignature
+                        })
+                    });
+                    const statusResult = await statusResponse.json();
+                    const transactionStatus = String(statusResult.transactionStatus ?? "").toLowerCase();
+
+                    if (transactionStatus === "approved") {
+                        const paidAmount = Math.round(Number(statusResult.amount) * 100);
+                        const expectedAmount = Math.round(Number(topup.amount) * 100);
+                        if (Number.isFinite(paidAmount) && paidAmount === expectedAmount) {
+                            await admin.rpc("finalize_balance_topup", { p_invoice_id: invoiceId });
+                        }
+                    } else if (["declined", "expired", "refunded"].includes(transactionStatus)) {
+                        await admin
+                            .from("balance_topups")
+                            .update({
+                                status: transactionStatus === "expired" ? "expired" : "failed",
+                                provider_status: transactionStatus
+                            })
+                            .eq("invoice_id", invoiceId);
+                    }
+                }
+            }
+
+            const { data: finalizedTopup } = await admin
+                .from("balance_topups")
+                .select("status")
+                .eq("invoice_id", invoiceId)
+                .maybeSingle();
+
             const { data: balanceAccount } = await admin
                 .from("user_balances")
                 .select("balance")
@@ -664,7 +724,7 @@ Deno.serve(async (request) => {
                 .maybeSingle();
 
             return jsonResponse({
-                status: topup.status,
+                status: finalizedTopup?.status ?? topup.status,
                 balance: balanceAccount?.balance ?? 0
             }, 200, siteOrigin);
         }
