@@ -316,7 +316,7 @@ if (topupQuery.get("topup") === "1") {
 if (topupQuery.get("topup") === "success") {
     accountStatus.textContent = "Перевіряємо оплату та оновлюємо баланс…";
     accountStatus.hidden = false;
-    const invoiceId = sessionStorage.getItem("wayforpay_invoice_id");
+    const invoiceId = sessionStorage.getItem("wayforpay_invoice_id") || topupQuery.get("invoiceId");
     if (invoiceId) {
         let attempts = 0;
         const refreshTopup = async () => {

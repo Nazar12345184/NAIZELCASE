@@ -582,7 +582,7 @@ Deno.serve(async (request) => {
                 return new Response("Missing orderReference", { status: 400 });
             }
 
-            const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET") ?? "";
+            const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET")?.trim() ?? "";
             if (!merchantSecretKey) {
                 throw new Error("WayForPay secrets are not configured.");
             }
@@ -602,22 +602,35 @@ Deno.serve(async (request) => {
             }
 
             const admin = getAdminClient();
-            const { data: topup } = await admin
+            const { data: topup, error: topupLookupError } = await admin
                 .from("balance_topups")
                 .select("amount")
                 .eq("invoice_id", invoiceId)
                 .maybeSingle();
+            if (topupLookupError) {
+                throw topupLookupError;
+            }
             const transactionStatus = String(body.transactionStatus ?? "").toLowerCase();
-            if (transactionStatus === "approved" && topup) {
+            if (transactionStatus === "approved") {
+                if (!topup) {
+                    throw new Error("Approved WayForPay invoice was not found in balance_topups.");
+                }
                 const paidAmount = Math.round(Number(body.amount) * 100);
                 const expectedAmount = Math.round(Number(topup.amount) * 100);
-                if (paidAmount === expectedAmount) {
-                    await admin.rpc("finalize_balance_topup", { p_invoice_id: invoiceId });
-                } else {
+                if (!Number.isFinite(paidAmount) || paidAmount !== expectedAmount) {
                     await admin
                         .from("balance_topups")
                         .update({ status: "failed", provider_status: "amount_mismatch" })
                         .eq("invoice_id", invoiceId);
+                    throw new Error("Approved WayForPay invoice amount does not match the top-up.");
+                }
+
+                const { error: finalizeError } = await admin.rpc(
+                    "finalize_balance_topup",
+                    { p_invoice_id: invoiceId }
+                );
+                if (finalizeError) {
+                    throw finalizeError;
                 }
             } else if (["declined", "pending", "expired", "refunded"].includes(transactionStatus)) {
                 const failedStatus = transactionStatus === "expired" ? "expired" : "failed";
@@ -673,8 +686,8 @@ Deno.serve(async (request) => {
             }
 
             if (topup.status !== "finalized") {
-                const merchantAccount = Deno.env.get("WAYFORPAY_MERCHANT_ACCOUNT") ?? "";
-                const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET") ?? "";
+                const merchantAccount = Deno.env.get("WAYFORPAY_MERCHANT_ACCOUNT")?.trim() ?? "";
+                const merchantSecretKey = Deno.env.get("WAYFORPAY_MERCHANT_SECRET")?.trim() ?? "";
                 if (merchantAccount && merchantSecretKey) {
                     const merchantSignature = hmacMd5(
                         `${merchantAccount};${invoiceId}`,
@@ -685,11 +698,15 @@ Deno.serve(async (request) => {
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
                             transactionType: "CHECK_STATUS",
+                            apiVersion: 1,
                             merchantAccount,
                             orderReference: invoiceId,
                             merchantSignature
                         })
                     });
+                    if (!statusResponse.ok) {
+                        throw new Error(`WayForPay status check failed (${statusResponse.status}).`);
+                    }
                     const statusResult = await statusResponse.json();
                     const transactionStatus = String(statusResult.transactionStatus ?? "").toLowerCase();
 
@@ -697,7 +714,13 @@ Deno.serve(async (request) => {
                         const paidAmount = Math.round(Number(statusResult.amount) * 100);
                         const expectedAmount = Math.round(Number(topup.amount) * 100);
                         if (Number.isFinite(paidAmount) && paidAmount === expectedAmount) {
-                            await admin.rpc("finalize_balance_topup", { p_invoice_id: invoiceId });
+                            const { error: finalizeError } = await admin.rpc(
+                                "finalize_balance_topup",
+                                { p_invoice_id: invoiceId }
+                            );
+                            if (finalizeError) {
+                                throw finalizeError;
+                            }
                         }
                     } else if (["declined", "expired", "refunded"].includes(transactionStatus)) {
                         await admin
