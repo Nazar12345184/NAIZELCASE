@@ -1,20 +1,95 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uk">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111712">
     <link rel="stylesheet" href="style.css">
     <script type="module" src="auth-ui.js"></script>
-    <title>Document</title>
+    <title>Магазин — NA1ZELCASE</title>
 </head>
-<body>
-<div class="head"> 
-<header>
-    <button class="btn-nav" onclick="location.href='index.html'">NA1ZELCASE</button>
-    <button class="btn-nav" onclick="location.href='account.html'">PROFILE</button>
-    <button class="btn-nav" onclick="location.href='index.html'">SHOP</button>
+<body class="shop-page">
+<header class="site-header">
+    <a class="site-brand" href="index.html">NA1ZEL<span>CASE</span></a>
+    <nav class="site-nav" aria-label="Головна навігація">
+        <a href="index.html">Головна</a>
+        <a class="is-current" href="magaz.html">Магазин</a>
+        <a href="account.html">Профіль</a>
+    </nav>
 </header>
-</div>   
 
+<main class="shop-main">
+    <section class="shop-intro">
+        <p class="shop-eyebrow"><span></span> ВІТРИНА NA1ZELCASE</p>
+        <h1>Обери свій <span>кейс.</span></h1>
+        <p>Вісім тематичних кейсів із предметами у стилі CS. Обирай тему й перевіряй, що випаде.</p>
+    </section>
+
+    <div class="shop-tabs" role="tablist" aria-label="Розділи магазину">
+        <button type="button" role="tab" id="tab-cases" aria-controls="panel-cases" aria-selected="true">Кейси</button>
+        <button type="button" role="tab" id="tab-inventory" aria-controls="panel-inventory" aria-selected="false" tabindex="-1">Інвентар <span id="tab-inventory-count">0</span></button>
+        <button type="button" role="tab" id="tab-upgrader" aria-controls="panel-upgrader" aria-selected="false" tabindex="-1">Апгрейдер</button>
+    </div>
+
+    <section class="virtual-wallet" aria-label="Віртуальний баланс">
+        <div><span>БАЛАНС АКАУНТА</span><strong id="virtual-balance">—</strong></div>
+        <p id="shop-auth-note">Ціни списуються з балансу акаунта.</p>
+    </section>
+    <p id="shop-status" class="shop-status" role="status" hidden></p>
+
+    <section id="panel-cases" class="shop-tab-panel" role="tabpanel" aria-labelledby="tab-cases">
+        <form id="promo-form" class="promo-entry">
+            <label for="promo-code">Промокод</label>
+            <div><input id="promo-code" type="text" maxlength="24" autocomplete="off" placeholder="Введи код"><button type="submit">Активувати</button></div>
+            <p id="promo-status" role="status" hidden></p>
+            <p id="promo-countdown" class="promo-countdown" role="timer" aria-live="polite" hidden></p>
+        </form>
+        <div id="shop-cases" class="shop-cases" aria-label="Кейси"></div>
+    </section>
+    <section id="panel-inventory" class="shop-tab-panel inventory-section" role="tabpanel" aria-labelledby="tab-inventory" hidden>
+        <div class="shop-section-heading"><div><p class="shop-eyebrow">ТВОЯ КОЛЕКЦІЯ</p><h2 id="inventory-title">Інвентар</h2></div><span id="inventory-count" class="inventory-count">0 предметів</span></div>
+        <div id="inventory-list" class="inventory-list"></div>
+    </section>
+    <section id="panel-upgrader" class="shop-tab-panel upgrade-section" role="tabpanel" aria-labelledby="tab-upgrader" hidden>
+        <div class="shop-section-heading"><div><p class="shop-eyebrow">РИЗИКНИ ЗАРАДИ ДРОПУ</p><h2 id="upgrade-title">Апгрейдер</h2></div></div>
+        <p class="upgrade-description">Обери предмет зі свого інвентарю та ціль. У разі успіху предмет заміниться на цільовий, у разі невдачі — буде втрачений.</p>
+        <form id="upgrade-form" class="upgrade-form">
+            <div class="upgrade-machine">
+                <label class="upgrade-machine-card">
+                    <strong>Обери предмет для використання</strong>
+                    <span class="upgrade-card-hint">Предмет спишеться у разі невдачі</span>
+                    <span id="upgrade-source-preview" class="upgrade-item-preview"><img class="skin-image" alt="" hidden><b>⬆</b><span>Обери предмет</span><small>—</small></span>
+                    <select id="upgrade-source" required aria-label="Предмет для апгрейду"></select>
+                </label>
+                <div id="upgrade-wheel" class="upgrade-wheel" role="img" aria-label="Шанс апгрейду: обери предмети">
+                    <div class="upgrade-wheel-ring"><div class="upgrade-wheel-center"><span class="upgrade-chevron">⌃<br>⌃</span></div></div>
+                    <span class="upgrade-wheel-pointer" aria-hidden="true"></span>
+                    <div class="upgrade-wheel-readout"><strong id="upgrade-wheel-percent">—%</strong><small id="upgrade-wheel-result">ШАНС УСПІХУ</small></div>
+                    <div class="upgrade-wheel-legend"><span><i class="legend-win"></i>ВИГРАШ</span><span><i class="legend-fail"></i>НЕВДАЧА</span></div>
+                </div>
+                <label class="upgrade-machine-card upgrade-target-card">
+                    <strong>Обери предмет для апгрейду</strong>
+                    <span class="upgrade-card-hint">Вибери ціль, дорожчу за твій предмет</span>
+                    <span id="upgrade-target-preview" class="upgrade-item-preview"><img class="skin-image" alt="" hidden><b>✦</b><span>Обери ціль</span><small>—</small></span>
+                    <select id="upgrade-target" required aria-label="Ціль апгрейду"></select>
+                </label>
+            </div>
+            <button type="submit" id="upgrade-button"><span aria-hidden="true">⌃</span> Покращити</button>
+        </form>
+        <p id="upgrade-chance" class="upgrade-chance">Шанс успіху: —</p>
+        <p id="upgrade-status" class="upgrade-status" role="status" hidden></p>
+    </section>
+    <p class="shop-note">Предмети залишаються у внутрішньому інвентарі сайту й не передаються до Steam.</p>
+</main>
+<dialog class="drop-dialog" id="drop-dialog" aria-labelledby="drop-title">
+    <form method="dialog"><button class="drop-close" aria-label="Закрити">×</button></form>
+    <p class="drop-dialog-kicker">ВИПАВ ПРЕДМЕТ</p>
+    <h2 id="drop-title">Твій предмет</h2>
+    <div id="case-roulette" class="case-roulette" aria-label="Анімація відкриття кейсу"><div id="case-roulette-track" class="case-roulette-track"></div><span class="case-roulette-marker" aria-hidden="true"></span></div>
+    <div id="drop-item" class="drop-item" aria-live="polite"><img id="drop-image" class="skin-image" alt="" hidden><strong id="drop-item-name"></strong></div>
+    <p id="drop-rarity" class="drop-rarity"></p>
+    <button id="drop-again" class="drop-again" type="button">Готово</button>
+</dialog>
+<script type="module" src="shop.js"></script>
 </body>
 </html>

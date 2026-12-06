@@ -44,8 +44,8 @@ if (topupForm) {
     topupForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         const amount = Number(topupAmount.value);
-        if (!Number.isFinite(amount) || amount < 10 || amount > 25000) {
-            topupStatus.textContent = "Вкажи суму від 10 до 25000 ₴.";
+        if (!Number.isFinite(amount) || amount < 20 || amount > 25000) {
+            topupStatus.textContent = "Вкажи суму від 20 до 25000 ₴.";
             topupStatus.hidden = false;
             return;
         }
@@ -73,30 +73,10 @@ if (topupForm) {
             if (!response.ok) {
                 throw new Error(result.error || "Не вдалося створити рахунок.");
             }
+            sessionStorage.setItem("wayforpay_invoice_id", result.invoiceId);
 
-            if (result.checkoutUrl && result.fields) {
-                const checkoutForm = document.createElement("form");
-                checkoutForm.method = "POST";
-                checkoutForm.action = result.checkoutUrl;
-                for (const [name, value] of Object.entries(result.fields)) {
-                    if (Array.isArray(value)) {
-                        value.forEach((item) => {
-                            const input = document.createElement("input");
-                            input.type = "hidden";
-                            input.name = name;
-                            input.value = item;
-                            checkoutForm.append(input);
-                        });
-                    } else {
-                        const input = document.createElement("input");
-                        input.type = "hidden";
-                        input.name = name;
-                        input.value = String(value);
-                        checkoutForm.append(input);
-                    }
-                }
-                document.body.append(checkoutForm);
-                checkoutForm.submit();
+            if (result.checkoutUrl) {
+                window.location.assign(result.checkoutUrl);
                 return;
             }
             throw new Error("WayForPay не повернув форму оплати.");
@@ -334,7 +314,47 @@ if (topupQuery.get("topup") === "1") {
     openTopupDialog();
 }
 if (topupQuery.get("topup") === "success") {
-    accountStatus.textContent = "Оплату передано WayForPay. Бали оновляться після підтвердження оплати.";
+    accountStatus.textContent = "Перевіряємо оплату та оновлюємо баланс…";
     accountStatus.hidden = false;
-    window.setTimeout(() => window.location.replace("account.html"), 3000);
+    const invoiceId = sessionStorage.getItem("wayforpay_invoice_id") || topupQuery.get("invoiceId");
+    if (invoiceId) {
+        let attempts = 0;
+        const refreshTopup = async () => {
+            if (attempts >= 20) {
+                accountStatus.textContent = "Оплату створено, але перевірка ще триває. Перезавантаж сторінку пізніше.";
+                return;
+            }
+            attempts += 1;
+            try {
+                const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+                if (sessionError || !sessionData.session) {
+                    throw new Error("Сеанс завершено.");
+                }
+                const response = await fetch(`${STEAM_AUTH_URL}?action=topup_status`, {
+                    method: "POST",
+                    headers: {
+                        apikey: SUPABASE_PUBLISHABLE_KEY,
+                        Authorization: `Bearer ${sessionData.session.access_token}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ invoiceId })
+                });
+                const result = await response.json();
+                if (response.ok && result.status === "finalized") {
+                    sessionStorage.removeItem("wayforpay_invoice_id");
+                    accountStatus.textContent = "Поповнення зараховано.";
+                    if (accountBalance) {
+                        accountBalance.textContent = formatBalance(result.balance);
+                    }
+                    window.setTimeout(() => window.location.replace("account.html"), 1500);
+                    return;
+                }
+                window.setTimeout(refreshTopup, 3000);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                accountStatus.textContent = `Не вдалося перевірити поповнення: ${message}`;
+            }
+        };
+        refreshTopup();
+    }
 }

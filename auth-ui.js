@@ -5,6 +5,18 @@ const formatBalance = (balance) => {
     return `${Number.isFinite(amount) ? amount.toFixed(2) : "0.00"} ₴`;
 };
 
+const updateHomeAccountCta = (signedIn) => {
+    const link = document.querySelector("#home-account-cta");
+    if (!link) return;
+    link.href = signedIn ? "account.html" : "profil.html";
+    link.firstChild.textContent = signedIn ? "Мій профіль " : "Створити акаунт ";
+};
+
+document.addEventListener("account-balance-updated", (event) => {
+    const balanceElement = document.querySelector("#header-user-badge .header-balance strong");
+    if (balanceElement) balanceElement.textContent = formatBalance(event.detail.balance);
+});
+
 const createUserBadge = () => {
     const header = document.querySelector("header");
     if (!header) {
@@ -29,6 +41,7 @@ const loadHeaderUser = async () => {
     }
 
     const { data, error } = await supabase.auth.getSession();
+    updateHomeAccountCta(!error && Boolean(data.session));
     if (error || !data.session) {
         badge.replaceChildren();
         badge.hidden = true;

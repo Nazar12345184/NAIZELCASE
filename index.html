@@ -1,20 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uk">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101510">
+    <meta name="description" content="NA1ZELCASE — кейси, новини та майбутні дропи спільноти.">
     <link rel="stylesheet" href="style.css">
     <script type="module" src="auth-ui.js"></script>
-    <title>Document</title>
+    <title>NA1ZELCASE — відкривай свій дроп</title>
 </head>
-<body>
-<div class="head"> 
-<header>
-    <button class="btn-nav" onclick="location.href='index.html'">NA1ZELCASE</button>
-    <button class="btn-nav" onclick="location.href='account.html'">PROFILE</button>
-    <button class="btn-nav" onclick="location.href='index.html'">SHOP</button>
+<body class="home-page">
+<header class="site-header">
+    <a class="site-brand" href="index.html">NA1ZEL<span>CASE</span></a>
+    <nav class="site-nav" aria-label="Головна навігація">
+        <a class="is-current" href="index.html">Головна</a>
+        <a href="magaz.html">Магазин</a>
+        <a href="account.html">Профіль</a>
+    </nav>
 </header>
-</div>   
 
+<main id="home">
+    <section class="home-hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+            <p class="hero-kicker"><span class="status-dot"></span> ТВОЯ НАСТУПНА ЗНАХІДКА ПОЧИНАЄТЬСЯ ТУТ</p>
+            <h1 id="hero-title">Відкривай.<br><span>Знаходь своє.</span></h1>
+            <p class="hero-description">Зазирни у світ NA1ZELCASE: стеж за оновленнями, відкривай нові кейси та збирай власну історію дропів.</p>
+            <div class="hero-actions">
+                <a class="home-button home-button-primary" href="#showcase">Дослідити вітрину <span aria-hidden="true">↘</span></a>
+                <a class="home-button home-button-quiet" href="account.html">Мій профіль <span aria-hidden="true">↗</span></a>
+            </div>
+            <div class="hero-note"><span class="note-mark">✳</span><span>Нові історії та дропи з'являться зовсім скоро</span></div>
+        </div>
+        <div class="hero-art" aria-label="Стилізована картка майбутнього кейсу">
+            <div class="art-glow"></div>
+            <div class="art-orbit orbit-one"></div>
+            <div class="art-orbit orbit-two"></div>
+            <div class="case-object"><span class="case-top"></span><span class="case-label">N<span>★</span>C</span><span class="case-side"></span></div>
+            <div class="art-stamp">DROP<br><strong>001</strong></div>
+            <div class="art-caption"><span>NA1ZELCASE / SERIES 01</span><span>COMING SOON</span></div>
+        </div>
+    </section>
+
+    <section id="showcase" class="home-section showcase-section" aria-labelledby="showcase-title">
+        <div class="section-heading">
+            <div><p class="section-kicker">ЗНАЙОМСТВО З ПРОЄКТОМ</p><h2 id="showcase-title">Твій простір для дропів</h2></div>
+            <span class="section-index">01 / 03</span>
+        </div>
+        <div class="showcase-grid">
+            <article class="showcase-card showcase-featured">
+                <div class="card-visual visual-case"><span class="visual-star">✳</span><span class="visual-chip">01</span><div class="mini-case"><i></i><b>NC</b></div></div>
+                <div class="showcase-card-body"><div class="card-meta"><span>ВІТРИНА</span><span class="soon-tag">СКОРО</span></div><h3>Кейси NA1ZEL</h3><p>Нові кейси та колекції з'являться тут. Заходь перевірити, що ми підготували.</p><a href="#news" class="text-link">Стежити за запуском <span aria-hidden="true">→</span></a></div>
+            </article>
+            <article class="showcase-card">
+                <div class="card-visual visual-profile"><div class="profile-orbit">N</div><span class="floating-square"></span><span class="floating-ring"></span></div>
+                <div class="showcase-card-body"><div class="card-meta"><span>ТВІЙ АКАУНТ</span><span class="live-tag"><i></i> ДОСТУПНО</span></div><h3>Профіль гравця</h3><p>Створи акаунт, прив'яжи Steam і налаштуй профіль в одному місці.</p><a href="account.html" class="text-link">Відкрити профіль <span aria-hidden="true">→</span></a></div>
+            </article>
+            <article class="showcase-card">
+                <div class="card-visual visual-news"><span class="news-lines"><i></i><i></i><i></i></span><span class="news-star">✦</span><span class="news-badge">UPDATE</span></div>
+                <div class="showcase-card-body"><div class="card-meta"><span>ОНОВЛЕННЯ</span><span class="soon-tag">СТЕЖ ЗА НОВИНАМИ</span></div><h3>Все важливе — тут</h3><p>Анонси, нові можливості та майбутні події проєкту.</p><a href="#news" class="text-link">Читати новини <span aria-hidden="true">→</span></a></div>
+            </article>
+        </div>
+    </section>
+
+    <section id="news" class="home-section news-section" aria-labelledby="news-title">
+        <div class="section-heading">
+            <div><p class="section-kicker">ЗІ СВІЖОГО</p><h2 id="news-title">Новини проєкту</h2></div>
+            <span class="section-index">02 / 03</span>
+        </div>
+        <div class="news-list">
+            <article class="news-item"><span class="news-number">01</span><div class="news-date">НА СТАРТІ</div><div class="news-copy"><h3>NA1ZELCASE готує перші дропи</h3><p>Ми збираємо вітрину та готуємо перші кейси. Слідкуй за оновленнями на цій сторінці.</p></div><span class="news-arrow" aria-hidden="true">↗</span></article>
+            <article class="news-item"><span class="news-number">02</span><div class="news-date">МОЖНА ВЖЕ</div><div class="news-copy"><h3>Підключай свій Steam</h3><p>У профілі можна прив'язати Steam та зберегти трейд-посилання для майбутніх обмінів.</p></div><a href="account.html" class="news-arrow" aria-label="Відкрити профіль">↗</a></article>
+        </div>
+    </section>
+
+    <section id="tops" class="home-section tops-section" aria-labelledby="tops-title">
+        <div class="section-heading">
+            <div><p class="section-kicker">СПІЛЬНОТА</p><h2 id="tops-title">Топи та останні дропи</h2></div>
+            <span class="section-index">03 / 03</span>
+        </div>
+        <div class="tops-grid">
+            <article class="top-panel">
+                <div class="panel-heading"><div><span class="panel-icon">↗</span><h3>Топ гравців</h3></div><span class="soon-tag">СКОРО</span></div>
+                <p class="panel-description">Рейтинг найактивніших гравців з'явиться після запуску кейсів.</p>
+                <div class="empty-ranking"><span class="ranking-dashes">— &nbsp; — &nbsp; —</span><span>Поки формується перша таблиця</span></div>
+            </article>
+            <article class="top-panel drops-panel">
+                <div class="panel-heading"><div><span class="panel-icon">✳</span><h3>Свіжі дропи</h3></div><span class="soon-tag">СКОРО</span></div>
+                <p class="panel-description">Тут показуватимемо цікаві знахідки спільноти.</p>
+                <div class="drop-preview"><div class="drop-placeholder"><span>NC</span></div><div class="drop-placeholder"><span>✦</span></div><div class="drop-placeholder"><span>?</span></div><span class="drop-caption">Перша знахідка ще попереду</span></div>
+            </article>
+        </div>
+    </section>
+
+    <section class="home-cta" aria-label="Заклик до реєстрації">
+        <div><p class="section-kicker">БУДЬ СЕРЕД ПЕРШИХ</p><h2>Твоя історія починається тут.</h2><p>Зареєструйся, щоб бути готовим до запуску.</p></div>
+        <a id="home-account-cta" class="home-button home-button-primary" href="profil.html">Створити акаунт <span aria-hidden="true">↗</span></a>
+        <span class="cta-decoration" aria-hidden="true">NC</span>
+    </section>
+</main>
+
+<footer class="home-footer"><a class="brand-mark footer-brand" href="#home"><span class="brand-icon">N</span><span>NA1ZEL<span>CASE</span></span></a><span>Зроблено для тих, хто шукає свій дроп.</span><a href="account.html">Профіль ↗</a></footer>
 </body>
 </html>

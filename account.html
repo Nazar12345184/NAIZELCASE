@@ -4,15 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="style.css">
-    <script type="module" src="account.js"></script>
+    <script type="module" src="account.js?v=202611291506"></script>
     <script type="module" src="auth-ui.js"></script>
     <title>Акаунт — NA1ZELCASE</title>
 </head>
 <body>
-<header>
-    <button class="btn-nav" onclick="location.href='index.html'">NA1ZELCASE</button>
-    <button class="btn-nav" onclick="location.href='account.html'">PROFILE</button>
-    <button class="btn-nav" onclick="location.href='magaz.html'">SHOP</button>
+<header class="site-header">
+    <a class="site-brand" href="index.html">NA1ZEL<span>CASE</span></a>
+    <nav class="site-nav" aria-label="Головна навігація">
+        <a href="index.html">Головна</a>
+        <a href="magaz.html">Магазин</a>
+        <a class="is-current" href="account.html">Профіль</a>
+    </nav>
 </header>
 
 <main class="registration-page account-page">
@@ -102,7 +105,7 @@
         </div>
         <p>Введи суму та відкрий захищену сторінку оплати WayForPay.</p>
         <label for="topup-amount">Сума, ₴</label>
-        <input id="topup-amount" name="amount" type="number" min="10" max="25000" step="0.01" value="100" required>
+        <input id="topup-amount" name="amount" type="number" min="20" max="25000" step="0.01" value="100" required>
         <button id="topup-submit" class="registration-submit" type="submit">Перейти до оплати</button>
         <p id="topup-status" class="registration-status" role="status" aria-live="polite" hidden></p>
     </form>
