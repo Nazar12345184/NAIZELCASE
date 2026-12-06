@@ -6,6 +6,70 @@ const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const steamOpenIdUrl = "https://steamcommunity.com/openid/login";
 const openIdNamespace = "http://specs.openid.net/auth/2.0";
 
+const caseCatalog: Record<string, { name: string; price: number; rareBoost: number; dropPool?: string[] }> = {
+    "green-frontier": { name: "Зелений рубіж", price: 20, rareBoost: 0 },
+    "night-shift": { name: "Нічна зміна", price: 25, rareBoost: 0.12 },
+    "neon-rush": { name: "Неонова гонка", price: 35, rareBoost: 0.25 },
+    "gold-standard": { name: "Золота колекція", price: 55, rareBoost: 0.65 },
+    "cold-front": { name: "Крижаний імпульс", price: 40, rareBoost: 0.3 },
+    "pixel-drop": { name: "Піксельний хаос", price: 30, rareBoost: 0.2 },
+    "red-alert": { name: "Червоний код", price: 45, rareBoost: 0.35 },
+    "secret-stash": { name: "Таємний арсенал", price: 90, rareBoost: 0.9 },
+    "chroma-2": {
+        name: "Chroma 2 Case",
+        price: 50,
+        rareBoost: 0.18,
+        dropPool: ["P250 | Валентність", "AK-47 | Елітне спорядження", "M4A1-S | Гіперзвір", "AWP | Бог червів"]
+    },
+    "operation-phoenix": {
+        name: "Operation Phoenix Weapon Case",
+        price: 75,
+        rareBoost: 0.24,
+        dropPool: ["USP-S | Страж", "AK-47 | Червона лінія", "AWP | Азімов"]
+    }
+};
+
+const caseDrops = [
+    { item: "MP9 | Гора Фудзі", rarity: "Mil-Spec", value: 25, weight: 30, tier: 0 },
+    { item: "P250 | Валентність", rarity: "Mil-Spec", value: 45, weight: 22, tier: 0 },
+    { item: "AK-47 | Елітне спорядження", rarity: "Restricted", value: 180, weight: 15, tier: 1 },
+    { item: "AWP | Фобос", rarity: "Classified", value: 250, weight: 10, tier: 2 },
+    { item: "USP-S | Неонуар", rarity: "Covert", value: 900, weight: 5, tier: 3 },
+    { item: "★ Ніж-боуї | Градієнт", rarity: "Рідкісний спеціальний предмет", value: 35000, weight: 1, tier: 5 },
+    { item: "Glock-18 | Місячне сяйво", rarity: "Mil-Spec", value: 55, weight: 6, tier: 0 },
+    { item: "AWP | Азімов", rarity: "Covert", value: 6500, weight: 1, tier: 4 },
+    { item: "M4A1-S | Дециматор", rarity: "Classified", value: 420, weight: 4, tier: 2 },
+    { item: "Galil AR | Хроматична аберація", rarity: "Classified", value: 160, weight: 2, tier: 2 },
+    { item: "M4A4 | Неонуар", rarity: "Covert", value: 1800, weight: 1, tier: 3 },
+    { item: "M4A1-S | Гіперзвір", rarity: "Covert", value: 4200, weight: 1, tier: 4 },
+    { item: "AK-47 | Червона лінія", rarity: "Classified", value: 700, weight: 2, tier: 2 },
+    { item: "AWP | Бог червів", rarity: "Restricted", value: 90, weight: 5, tier: 1 },
+    { item: "USP-S | Страж", rarity: "Restricted", value: 75, weight: 14, tier: 1 }
+];
+
+const secureRandom = () => {
+    const value = new Uint32Array(1);
+    crypto.getRandomValues(value);
+    return value[0] / 0x100000000;
+};
+
+const chooseCaseDrop = (caseId: string) => {
+    const caseData = caseCatalog[caseId];
+    const boost = caseData.rareBoost;
+    const selectedPool = caseData.dropPool
+        ? caseDrops.filter((drop) => caseData.dropPool?.includes(drop.item))
+        : caseDrops;
+    const weightedDrops = selectedPool.map((drop) => ({
+        ...drop,
+        adjustedWeight: drop.weight * (1 + boost * drop.tier)
+    }));
+    const totalWeight = weightedDrops.reduce((total, drop) => total + drop.adjustedWeight, 0);
+    const roll = secureRandom() * totalWeight;
+    let cursor = 0;
+    const selected = weightedDrops.find((drop) => (cursor += drop.adjustedWeight) > roll) ?? weightedDrops[0];
+    return { ...selected, chance: selected.adjustedWeight / totalWeight * 100 };
+};
+
 type SteamFlowState = {
     state: string;
     flow: "login" | "link";
@@ -394,6 +458,161 @@ Deno.serve(async (request) => {
             const siteOrigin = getAllowedOrigin(requestUrl.searchParams.get("site"));
             const steamUrl = await startFlow("login", siteOrigin, null);
             return Response.redirect(steamUrl, 302);
+        }
+
+        if (["inventory", "case_open", "case_sell", "case_upgrade", "promo_apply"].includes(action) && request.method === "POST") {
+            const siteOrigin = getAllowedOrigin(origin);
+            const authorization = request.headers.get("authorization") ?? "";
+            const accessToken = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
+            if (!accessToken) {
+                return jsonResponse({ error: "Увійди в акаунт, щоб користуватися кейсами." }, 401, siteOrigin);
+            }
+
+            const admin = getAdminClient();
+            const { data: userResult, error: userError } = await admin.auth.getUser(accessToken);
+            if (userError || !userResult.user) {
+                return jsonResponse({ error: "Сесію завершено. Увійди знову." }, 401, siteOrigin);
+            }
+            const userId = userResult.user.id;
+
+            if (action === "inventory") {
+                const [{ data: items, error: itemsError }, { data: balanceRow, error: balanceError }] = await Promise.all([
+                    admin.from("case_inventory")
+                        .select("id, item_name, rarity, item_value, source_case, created_at")
+                        .eq("user_id", userId)
+                        .order("created_at", { ascending: false }),
+                    admin.from("user_balances")
+                        .select("balance")
+                        .eq("user_id", userId)
+                        .maybeSingle()
+                ]);
+                if (itemsError) throw itemsError;
+                if (balanceError) throw balanceError;
+                return jsonResponse({ items: items ?? [], balance: balanceRow?.balance ?? 0 }, 200, siteOrigin);
+            }
+
+            const body = await request.json();
+            if (action === "promo_apply") {
+                const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+                if (!code) return jsonResponse({ error: "Введи промокод." }, 400, siteOrigin);
+                const { data: promo, error: promoError } = await admin.from("case_promotions")
+                    .select("code, promo_type, discount_percent, bonus_amount, expires_at")
+                    .eq("code", code)
+                    .eq("is_active", true)
+                    .maybeSingle();
+                if (promoError) throw promoError;
+                if (!promo || (promo.expires_at && new Date(promo.expires_at).getTime() <= Date.now())) {
+                    return jsonResponse({ error: "Промокод недійсний або вже завершився." }, 400, siteOrigin);
+                }
+                if (promo.promo_type === "balance_bonus") {
+                    const { data: redemption, error: redemptionError } = await admin.rpc("redeem_balance_promo", {
+                        p_user_id: userId,
+                        p_code: promo.code
+                    });
+                    if (redemptionError) throw redemptionError;
+                    return jsonResponse({
+                        code: promo.code,
+                        promoType: promo.promo_type,
+                        bonusAmount: redemption.bonus_amount,
+                        balance: redemption.balance
+                    }, 200, siteOrigin);
+                }
+                const { data: redemption, error: redemptionError } = await admin.from("case_promo_redemptions")
+                    .select("id")
+                    .eq("user_id", userId)
+                    .eq("promo_code", code)
+                    .maybeSingle();
+                if (redemptionError) throw redemptionError;
+                if (redemption) return jsonResponse({ error: "Ти вже використав цей промокод." }, 409, siteOrigin);
+                return jsonResponse({
+                    code: promo.code,
+                    promoType: promo.promo_type,
+                    discountPercent: promo.discount_percent,
+                    expiresAt: promo.expires_at
+                }, 200, siteOrigin);
+            }
+
+            if (action === "case_open") {
+                const caseId = typeof body.caseId === "string" ? body.caseId : "";
+                const caseData = caseCatalog[caseId];
+                if (!caseData) return jsonResponse({ error: "Такого кейсу немає." }, 400, siteOrigin);
+                const drop = chooseCaseDrop(caseId);
+                const { data, error } = await admin.rpc("purchase_case", {
+                    p_user_id: userId,
+                    p_case_id: caseId,
+                    p_item_name: drop.item,
+                    p_rarity: drop.rarity,
+                    p_item_value: drop.value,
+                    p_promo_code: typeof body.promoCode === "string" ? body.promoCode.trim().toUpperCase() : null
+                });
+                if (error) {
+                    if (error.message.includes("Insufficient balance")) {
+                        return jsonResponse({ error: "На балансі недостатньо коштів для цього кейсу." }, 402, siteOrigin);
+                    }
+                    throw error;
+                }
+                return jsonResponse({
+                    balance: data.balance,
+                    price: data.price,
+                    finalPrice: data.final_price,
+                    discountPercent: data.discount_percent,
+                    item: { id: data.item_id, item_name: drop.item, rarity: drop.rarity, item_value: drop.value, source_case: caseId },
+                    caseName: caseData.name,
+                    dropChance: drop.chance
+                }, 200, siteOrigin);
+            }
+
+            if (action === "case_sell") {
+                const itemId = typeof body.itemId === "string" ? body.itemId : "";
+                if (!itemId) return jsonResponse({ error: "Не вдалося визначити предмет для продажу." }, 400, siteOrigin);
+                const { data: sale, error: saleError } = await admin.rpc("sell_case_item", {
+                    p_user_id: userId,
+                    p_item_id: itemId
+                });
+                if (saleError) {
+                    if (saleError.code === "P0002") {
+                        return jsonResponse({ error: "Предмет уже проданий або відсутній в інвентарі." }, 404, siteOrigin);
+                    }
+                    throw saleError;
+                }
+                return jsonResponse({ balance: sale.balance, soldValue: sale.sold_value }, 200, siteOrigin);
+            }
+
+            const sourceId = typeof body.itemId === "string" ? body.itemId : "";
+            const targetName = typeof body.targetItem === "string" ? body.targetItem : "";
+            const target = caseDrops.find((drop) => drop.item === targetName);
+            if (!sourceId || !target) return jsonResponse({ error: "Обери предмет і ціль апгрейду." }, 400, siteOrigin);
+
+            const { data: source, error: sourceError } = await admin.from("case_inventory")
+                .select("id, item_name, rarity, item_value")
+                .eq("id", sourceId)
+                .eq("user_id", userId)
+                .maybeSingle();
+            if (sourceError) throw sourceError;
+            if (!source) return jsonResponse({ error: "Предмет не знайдено в інвентарі." }, 404, siteOrigin);
+            const sourceValue = Number(source.item_value);
+            if (target.value <= sourceValue) {
+                return jsonResponse({ error: "Ціль має бути дорожчою за вибраний предмет." }, 400, siteOrigin);
+            }
+
+            const chance = Math.min(85, Math.max(3, Math.floor((sourceValue / target.value) * 90)));
+            const roll = secureRandom() * 100;
+            const success = roll < chance;
+            const { error: upgradeError } = await admin.rpc("upgrade_case_item", {
+                p_user_id: userId,
+                p_item_id: sourceId,
+                p_success: success,
+                p_target_name: target.item,
+                p_target_rarity: target.rarity,
+                p_target_value: target.value
+            });
+            if (upgradeError) throw upgradeError;
+            return jsonResponse({
+                success,
+                chance,
+                roll,
+                item: success ? { item_name: target.item, rarity: target.rarity, item_value: target.value } : null
+            }, 200, siteOrigin);
         }
 
         if (action === "status" && request.method === "POST") {
