@@ -1119,7 +1119,12 @@ Deno.serve(async (request) => {
         return new Response("Not found.", { status: 404 });
     } catch (error) {
         console.error("Steam authentication request failed:", error);
-        const message = error instanceof Error ? error.message : "Unexpected Steam authentication error.";
+        const detail = error instanceof Error
+            ? error.message
+            : error && typeof error === "object" && "message" in error
+                ? String(error.message)
+                : String(error ?? "Unexpected Steam authentication error.");
+        const message = detail || "Unexpected Steam authentication error.";
         let responseOrigin: string | undefined;
         try {
             responseOrigin = getAllowedOrigin(origin);
