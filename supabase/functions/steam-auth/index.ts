@@ -6,46 +6,48 @@ const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const steamOpenIdUrl = "https://steamcommunity.com/openid/login";
 const openIdNamespace = "http://specs.openid.net/auth/2.0";
 
-const caseCatalog: Record<string, { name: string; price: number; rareBoost: number; dropPool?: string[] }> = {
-    "green-frontier": { name: "Зелений рубіж", price: 20, rareBoost: 0 },
-    "night-shift": { name: "Нічна зміна", price: 25, rareBoost: 0.12 },
-    "neon-rush": { name: "Неонова гонка", price: 35, rareBoost: 0.25 },
-    "gold-standard": { name: "Золота колекція", price: 55, rareBoost: 0.65 },
-    "cold-front": { name: "Крижаний імпульс", price: 40, rareBoost: 0.3 },
-    "pixel-drop": { name: "Піксельний хаос", price: 30, rareBoost: 0.2 },
-    "red-alert": { name: "Червоний код", price: 45, rareBoost: 0.35 },
-    "secret-stash": { name: "Таємний арсенал", price: 90, rareBoost: 0.9 },
-    "chroma-2": {
-        name: "Chroma 2 Case",
-        price: 50,
-        rareBoost: 0.18,
-        dropPool: ["P250 | Валентність", "AK-47 | Елітне спорядження", "M4A1-S | Гіперзвір", "AWP | Бог червів"]
-    },
-    "operation-phoenix": {
-        name: "Operation Phoenix Weapon Case",
-        price: 75,
-        rareBoost: 0.24,
-        dropPool: ["USP-S | Страж", "AK-47 | Червона лінія", "AWP | Азімов"]
-    }
+type ShopCase = {
+    id: string;
+    name: string;
+    theme: string;
+    accent: string;
+    mark: string;
+    description: string;
+    price: number;
+    rareBoost: number;
+    caseImage: string | null;
+    dropPool: string[] | null;
+    isActive: boolean;
+    sortOrder: number;
 };
 
-const caseDrops = [
-    { item: "MP9 | Гора Фудзі", rarity: "Mil-Spec", value: 25, weight: 30, tier: 0 },
-    { item: "P250 | Валентність", rarity: "Mil-Spec", value: 45, weight: 22, tier: 0 },
-    { item: "AK-47 | Елітне спорядження", rarity: "Restricted", value: 180, weight: 15, tier: 1 },
-    { item: "AWP | Фобос", rarity: "Classified", value: 250, weight: 10, tier: 2 },
-    { item: "USP-S | Неонуар", rarity: "Covert", value: 900, weight: 5, tier: 3 },
-    { item: "★ Ніж-боуї | Градієнт", rarity: "Рідкісний спеціальний предмет", value: 35000, weight: 1, tier: 5 },
-    { item: "Glock-18 | Місячне сяйво", rarity: "Mil-Spec", value: 55, weight: 6, tier: 0 },
-    { item: "AWP | Азімов", rarity: "Covert", value: 6500, weight: 1, tier: 4 },
-    { item: "M4A1-S | Дециматор", rarity: "Classified", value: 420, weight: 4, tier: 2 },
-    { item: "Galil AR | Хроматична аберація", rarity: "Classified", value: 160, weight: 2, tier: 2 },
-    { item: "M4A4 | Неонуар", rarity: "Covert", value: 1800, weight: 1, tier: 3 },
-    { item: "M4A1-S | Гіперзвір", rarity: "Covert", value: 4200, weight: 1, tier: 4 },
-    { item: "AK-47 | Червона лінія", rarity: "Classified", value: 700, weight: 2, tier: 2 },
-    { item: "AWP | Бог червів", rarity: "Restricted", value: 90, weight: 5, tier: 1 },
-    { item: "USP-S | Страж", rarity: "Restricted", value: 75, weight: 14, tier: 1 }
-];
+type ShopDrop = {
+    item: string;
+    rarity: string;
+    value: number;
+    weight: number;
+    tier: number;
+    imageUrl: string | null;
+};
+
+const loadShopCatalog = async (admin: ReturnType<typeof getAdminClient>) => {
+    const [{ data: caseRows, error: caseError }, { data: dropRows, error: dropError }] = await Promise.all([
+        admin.from("shop_cases").select("*").eq("is_active", true).order("sort_order").order("name"),
+        admin.from("shop_drops").select("*").order("item_name")
+    ]);
+    if (caseError) throw caseError;
+    if (dropError) throw dropError;
+    const cases: ShopCase[] = (caseRows ?? []).map((row) => ({
+        id: row.id, name: row.name, theme: row.theme, accent: row.accent, mark: row.mark,
+        description: row.description, price: Number(row.price), rareBoost: Number(row.rare_boost),
+        caseImage: row.case_image, dropPool: row.drop_pool, isActive: row.is_active, sortOrder: row.sort_order
+    }));
+    const drops: ShopDrop[] = (dropRows ?? []).map((row) => ({
+        item: row.item_name, rarity: row.rarity, value: Number(row.item_value),
+        weight: Number(row.weight), tier: Number(row.tier), imageUrl: row.image_url
+    }));
+    return { cases, drops };
+};
 
 const secureRandom = () => {
     const value = new Uint32Array(1);
@@ -53,15 +55,14 @@ const secureRandom = () => {
     return value[0] / 0x100000000;
 };
 
-const chooseCaseDrop = (caseId: string) => {
-    const caseData = caseCatalog[caseId];
-    const boost = caseData.rareBoost;
-    const selectedPool = caseData.dropPool
-        ? caseDrops.filter((drop) => caseData.dropPool?.includes(drop.item))
-        : caseDrops;
-    const weightedDrops = selectedPool.map((drop) => ({
+const chooseCaseDrop = (caseData: ShopCase, drops: ShopDrop[]) => {
+    const pool = caseData.dropPool?.length
+        ? drops.filter((drop) => caseData.dropPool?.includes(drop.item))
+        : drops;
+    if (!pool.length) throw new Error("Case has no available drop items.");
+    const weightedDrops = pool.map((drop) => ({
         ...drop,
-        adjustedWeight: drop.weight * (1 + boost * drop.tier)
+        adjustedWeight: drop.weight * (1 + caseData.rareBoost * drop.tier)
     }));
     const totalWeight = weightedDrops.reduce((total, drop) => total + drop.adjustedWeight, 0);
     const roll = secureRandom() * totalWeight;
@@ -92,7 +93,7 @@ const jsonResponse = (body: unknown, status: number, origin?: string) => {
     if (origin) {
         headers.set("Access-Control-Allow-Origin", origin);
         headers.set("Access-Control-Allow-Headers", "authorization, apikey, content-type");
-        headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+        headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
         headers.set("Vary", "Origin");
     }
     return new Response(JSON.stringify(body), { status, headers });
@@ -125,6 +126,12 @@ const getAdminClient = () => {
     return createClient(supabaseUrl, serviceRoleKey, {
         auth: { autoRefreshToken: false, persistSession: false }
     });
+};
+
+const isSiteAdmin = async (admin: ReturnType<typeof getAdminClient>, userId: string) => {
+    const { data, error } = await admin.from("site_admins").select("user_id").eq("user_id", userId).maybeSingle();
+    if (error) throw error;
+    return Boolean(data);
 };
 
 const hmacMd5 = (message: string, secret: string) => {
@@ -440,7 +447,7 @@ Deno.serve(async (request) => {
                 headers: {
                     "Access-Control-Allow-Origin": allowedOrigin,
                     "Access-Control-Allow-Headers": "authorization, apikey, content-type",
-                    "Access-Control-Allow-Methods": "POST, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
                     "Vary": "Origin"
                 }
             });
@@ -454,13 +461,20 @@ Deno.serve(async (request) => {
             return await handleCallback(requestUrl);
         }
 
+        if (action === "shop_catalog" && request.method === "GET") {
+            const siteOrigin = getAllowedOrigin(origin);
+            const { cases, drops } = await loadShopCatalog(getAdminClient());
+            return jsonResponse({ cases, drops }, 200, siteOrigin);
+        }
+
         if (action === "start" && request.method === "GET" && requestUrl.searchParams.get("flow") === "login") {
             const siteOrigin = getAllowedOrigin(requestUrl.searchParams.get("site"));
             const steamUrl = await startFlow("login", siteOrigin, null);
             return Response.redirect(steamUrl, 302);
         }
 
-        if (["inventory", "case_open", "case_sell", "case_upgrade", "promo_apply"].includes(action) && request.method === "POST") {
+        const adminActions = ["admin_state", "admin_save_catalog", "admin_save_promo", "admin_disable_promo", "admin_adjust_balance"];
+        if (["inventory", "case_open", "case_sell", "case_upgrade", "promo_apply", ...adminActions].includes(action) && request.method === "POST") {
             const siteOrigin = getAllowedOrigin(origin);
             const authorization = request.headers.get("authorization") ?? "";
             const accessToken = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
@@ -474,6 +488,117 @@ Deno.serve(async (request) => {
                 return jsonResponse({ error: "Сесію завершено. Увійди знову." }, 401, siteOrigin);
             }
             const userId = userResult.user.id;
+
+            if (adminActions.includes(action ?? "") && !(await isSiteAdmin(admin, userId))) {
+                return jsonResponse({ error: "У цього акаунта немає прав адміністратора." }, 403, siteOrigin);
+            }
+
+            if (adminActions.includes(action ?? "")) {
+                const body = await request.json();
+                if (action === "admin_state") {
+                    const [{ data: caseRows, error: caseError }, { data: dropRows, error: dropError },
+                        { data: promos, error: promoError }, { data: balances, error: balanceError }, usersResult] = await Promise.all([
+                        admin.from("shop_cases").select("*").order("sort_order").order("name"),
+                        admin.from("shop_drops").select("*").order("item_name"),
+                        admin.from("case_promotions").select("code, discount_percent, is_active, expires_at, promo_type, bonus_amount").order("code"),
+                        admin.from("user_balances").select("user_id, balance").order("user_id").limit(500),
+                        admin.auth.admin.listUsers({ page: 1, perPage: 500 })
+                    ]);
+                    if (caseError) throw caseError;
+                    if (dropError) throw dropError;
+                    if (promoError) throw promoError;
+                    if (balanceError) throw balanceError;
+                    if (usersResult.error) throw usersResult.error;
+                    const balanceMap = new Map((balances ?? []).map((row) => [row.user_id, row.balance]));
+                    const users = usersResult.data.users.map((user) => ({
+                        id: user.id, email: user.email ?? "(без email)", balance: balanceMap.get(user.id) ?? 0
+                    }));
+                    return jsonResponse({ cases: caseRows ?? [], drops: dropRows ?? [], promos: promos ?? [], users }, 200, siteOrigin);
+                }
+                if (action === "admin_save_catalog") {
+                    if (!Array.isArray(body.cases) || !Array.isArray(body.drops)) {
+                        return jsonResponse({ error: "Надішли список кейсів і дропів." }, 400, siteOrigin);
+                    }
+                    if (body.cases.length > 80 || body.drops.length > 1000) {
+                        return jsonResponse({ error: "Забагато рядків каталогу." }, 400, siteOrigin);
+                    }
+                    if (!body.cases.length || !body.drops.length) {
+                        return jsonResponse({ error: "Залиши хоча б один кейс і один предмет." }, 400, siteOrigin);
+                    }
+                    const caseIds = new Set<string>();
+                    const dropNames = new Set<string>();
+                    for (const item of body.cases) {
+                        if (typeof item.id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.id)
+                            || !item.name?.trim() || !item.theme?.trim() || !Number.isFinite(Number(item.price))
+                            || Number(item.price) <= 0 || !Number.isFinite(Number(item.rare_boost))
+                            || Number(item.rare_boost) < 0 || Number(item.rare_boost) > 10
+                            || (item.drop_pool !== null && !Array.isArray(item.drop_pool))
+                            || typeof item.is_active !== "boolean" || !Number.isInteger(Number(item.sort_order))) {
+                            return jsonResponse({ error: `Перевір поля кейсу «${item.name ?? item.id ?? "?"}».` }, 400, siteOrigin);
+                        }
+                        if (caseIds.has(item.id)) return jsonResponse({ error: `ID кейсу «${item.id}» повторюється.` }, 400, siteOrigin);
+                        caseIds.add(item.id);
+                    }
+                    for (const item of body.drops) {
+                        if (!item.item_name?.trim() || !item.rarity?.trim() || !Number.isFinite(Number(item.item_value))
+                            || Number(item.item_value) < 0 || !Number.isFinite(Number(item.weight)) || Number(item.weight) <= 0
+                            || !Number.isInteger(Number(item.tier)) || Number(item.tier) < 0 || Number(item.tier) > 10) {
+                            return jsonResponse({ error: `Перевір поля дропу «${item.item_name ?? "?"}».` }, 400, siteOrigin);
+                        }
+                        if (dropNames.has(item.item_name)) return jsonResponse({ error: `Предмет «${item.item_name}» повторюється.` }, 400, siteOrigin);
+                        dropNames.add(item.item_name);
+                    }
+                    for (const item of body.cases) {
+                        if (Array.isArray(item.drop_pool) && item.drop_pool.some((name: string) => !dropNames.has(name))) {
+                            return jsonResponse({ error: `У кейсі «${item.name}» є предмет, якого немає у списку дропів.` }, 400, siteOrigin);
+                        }
+                    }
+                    const { error } = await admin.rpc("admin_replace_shop_catalog", {
+                        p_cases: body.cases, p_drops: body.drops
+                    });
+                    if (error) throw error;
+                    return jsonResponse({ saved: true }, 200, siteOrigin);
+                }
+                if (action === "admin_save_promo") {
+                    const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+                    const type = body.promo_type;
+                    const bonus = Number(body.bonus_amount);
+                    const percent = body.discount_percent === null || body.discount_percent === "" ? null : Number(body.discount_percent);
+                    if (!/^[A-Z0-9_-]{3,24}$/.test(code) || !["case_discount", "balance_bonus"].includes(type)) {
+                        return jsonResponse({ error: "Перевір код і тип промокоду." }, 400, siteOrigin);
+                    }
+                    if ((type === "case_discount" && (!Number.isInteger(percent) || percent < 1 || percent > 90))
+                        || (type === "balance_bonus" && (!Number.isFinite(bonus) || bonus <= 0))) {
+                        return jsonResponse({ error: "Знижка має бути 1–90%, бонус — додатною сумою." }, 400, siteOrigin);
+                    }
+                    const expiresAt = body.expires_at ? new Date(body.expires_at).toISOString() : null;
+                    const { error } = await admin.from("case_promotions").upsert({
+                        code, promo_type: type, discount_percent: type === "case_discount" ? percent : null,
+                        bonus_amount: type === "balance_bonus" ? bonus : 0,
+                        expires_at: expiresAt, is_active: body.is_active !== false
+                    }, { onConflict: "code" });
+                    if (error) throw error;
+                    return jsonResponse({ saved: true }, 200, siteOrigin);
+                }
+                if (action === "admin_disable_promo") {
+                    const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+                    const { error } = await admin.from("case_promotions").update({ is_active: false }).eq("code", code);
+                    if (error) throw error;
+                    return jsonResponse({ saved: true }, 200, siteOrigin);
+                }
+                if (action === "admin_adjust_balance") {
+                    const userIdToAdjust = typeof body.userId === "string" ? body.userId : "";
+                    const delta = Number(body.delta);
+                    if (!userIdToAdjust || !Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 10000000) {
+                        return jsonResponse({ error: "Вкажи користувача та ненульову суму корекції." }, 400, siteOrigin);
+                    }
+                    const { data: balance, error } = await admin.rpc("admin_adjust_balance", {
+                        p_user_id: userIdToAdjust, p_delta: delta
+                    });
+                    if (error) throw error;
+                    return jsonResponse({ balance }, 200, siteOrigin);
+                }
+            }
 
             if (action === "inventory") {
                 const [{ data: items, error: itemsError }, { data: balanceRow, error: balanceError }] = await Promise.all([
@@ -534,9 +659,10 @@ Deno.serve(async (request) => {
 
             if (action === "case_open") {
                 const caseId = typeof body.caseId === "string" ? body.caseId : "";
-                const caseData = caseCatalog[caseId];
+                const { cases, drops } = await loadShopCatalog(admin);
+                const caseData = cases.find((entry) => entry.id === caseId);
                 if (!caseData) return jsonResponse({ error: "Такого кейсу немає." }, 400, siteOrigin);
-                const drop = chooseCaseDrop(caseId);
+                const drop = chooseCaseDrop(caseData, drops);
                 const { data, error } = await admin.rpc("purchase_case", {
                     p_user_id: userId,
                     p_case_id: caseId,
@@ -580,7 +706,8 @@ Deno.serve(async (request) => {
 
             const sourceId = typeof body.itemId === "string" ? body.itemId : "";
             const targetName = typeof body.targetItem === "string" ? body.targetItem : "";
-            const target = caseDrops.find((drop) => drop.item === targetName);
+            const { drops } = await loadShopCatalog(admin);
+            const target = drops.find((drop) => drop.item === targetName);
             if (!sourceId || !target) return jsonResponse({ error: "Обери предмет і ціль апгрейду." }, 400, siteOrigin);
 
             const { data: source, error: sourceError } = await admin.from("case_inventory")

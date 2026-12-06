@@ -1,6 +1,6 @@
 import { STEAM_AUTH_URL, SUPABASE_PUBLISHABLE_KEY, supabase } from "./supabase.js";
 
-const cases = [
+let cases = [
     { id: "green-frontier", name: "Зелений рубіж", theme: "FIELD SERIES", accent: "green", mark: "✳", description: "Хакі, польовий камуфляж і тактичний настрій.", price: 20, rareBoost: 0 },
     { id: "night-shift", name: "Нічна зміна", theme: "AFTER HOURS", accent: "blue", mark: "✦", description: "Темні скіни з холодними синіми акцентами.", price: 25, rareBoost: 0.12 },
     { id: "neon-rush", name: "Неонова гонка", theme: "NEON RUSH", accent: "pink", mark: "ϟ", description: "Яскравий неон для швидких і сміливих.", price: 35, rareBoost: 0.25 },
@@ -12,7 +12,7 @@ const cases = [
     { id: "chroma-2", name: "Chroma 2 Case", theme: "CS2 · CHROMA 2", accent: "gold", mark: "C2", description: "Класичний кейс із P250 Valence, AK Elite Build та M4A1-S Hyper Beast.", price: 50, rareBoost: 0.18, caseImage: "https://community.skin.club/wp-content/uploads/2024/11/Chroma-2-Case_LR.webp", dropPool: ["P250 | Валентність", "AK-47 | Елітне спорядження", "M4A1-S | Гіперзвір", "AWP | Бог червів"] },
     { id: "operation-phoenix", name: "Operation Phoenix Case", theme: "CS2 · PHOENIX", accent: "red", mark: "PH", description: "Кейс операції «Фенікс» із USP-S Guardian, AK Redline та AWP Asiimov.", price: 75, rareBoost: 0.24, caseImage: "https://skin.club/community/wp-content/uploads/2024/11/Operation-Phoenix-Weapon-Case_LR.webp", dropPool: ["USP-S | Страж", "AK-47 | Червона лінія", "AWP | Азімов"] }
 ];
-const drops = [
+let drops = [
     { item: "MP9 | Гора Фудзі", rarity: "Mil-Spec", value: 25, weight: 30, tier: 0 },
     { item: "P250 | Валентність", rarity: "Mil-Spec", value: 45, weight: 22, tier: 0 },
     { item: "AK-47 | Елітне спорядження", rarity: "Restricted", value: 180, weight: 15, tier: 1 },
@@ -435,7 +435,9 @@ const refreshAccount = async () => {
     renderInventory();
 };
 
-cases.forEach((caseData, index) => {
+const renderCases = () => {
+    grid.replaceChildren();
+    cases.forEach((caseData, index) => {
     const card = document.createElement("article");
     card.className = `shop-case accent-${caseData.accent} case-card-enter`;
     card.dataset.caseId = caseData.id;
@@ -495,7 +497,24 @@ cases.forEach((caseData, index) => {
         }
     });
     grid.append(card);
-});
+    });
+};
+
+const loadPublicCatalog = async () => {
+    const response = await fetch(`${STEAM_AUTH_URL}?action=shop_catalog`, {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY }
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Не вдалося завантажити каталог.");
+    if (!Array.isArray(result.cases) || !Array.isArray(result.drops) || !result.cases.length || !result.drops.length) {
+        throw new Error("Каталог порожній або має некоректний формат.");
+    }
+    cases = result.cases;
+    drops = result.drops;
+    result.drops.forEach((drop) => {
+        if (drop.imageUrl) skinImages[drop.item] = drop.imageUrl;
+    });
+};
 
 const refreshCasePrices = () => {
     document.querySelectorAll(".shop-case[data-case-id]").forEach((card) => {
@@ -610,6 +629,13 @@ document.querySelector("#upgrade-form").addEventListener("submit", async (event)
 document.querySelector("#drop-again").addEventListener("click", () => dialog.close());
 
 const start = async () => {
+    try {
+        await loadPublicCatalog();
+    } catch (catalogError) {
+        shopStatus.textContent = catalogError instanceof Error ? catalogError.message : String(catalogError);
+        shopStatus.hidden = false;
+    }
+    renderCases();
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;
     session = data.session;
