@@ -178,7 +178,25 @@ const start = async () => {
         setStatus("Адмін-панель готова.");
     } catch (error) {
         accessHelp.hidden = false;
-        setStatus(error instanceof Error ? error.message : String(error), true);
+        const message = error instanceof Error ? error.message : String(error);
+        const schemaMissing = /relation .* does not exist|could not find (the )?table .*schema cache/i.test(message);
+        const helpTitle = document.querySelector("#admin-help-title");
+        const helpMessage = document.querySelector("#admin-help-message");
+        const grantBox = document.querySelector("#admin-grant-box");
+        if (schemaMissing) {
+            helpTitle.textContent = "Не застосовано міграцію адмін-панелі";
+            helpMessage.textContent = "У базі бракує таблиці. Спочатку виконай повний файл 20261206190000_admin_panel_catalog.sql у Supabase SQL Editor.";
+            grantBox.hidden = true;
+        } else if (message.includes("немає прав адміністратора")) {
+            helpTitle.textContent = "Потрібен доступ адміністратора";
+            helpMessage.textContent = `Твій ID акаунта: ${session.user.id}`;
+            grantBox.hidden = false;
+        } else {
+            helpTitle.textContent = "Не вдалося завантажити адмін-панель";
+            helpMessage.textContent = message;
+            grantBox.hidden = true;
+        }
+        setStatus(message, true);
     }
 };
 
