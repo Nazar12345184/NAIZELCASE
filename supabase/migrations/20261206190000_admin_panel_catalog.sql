@@ -146,7 +146,7 @@ security definer
 set search_path = public
 as $$
 begin
-    delete from public.shop_cases;
+    delete from public.shop_cases where true;
     insert into public.shop_cases (id, name, theme, accent, mark, description, price, rare_boost, case_image, drop_pool, is_active, sort_order)
     select id, name, theme, accent, mark, description, price, rare_boost, case_image, drop_pool, is_active, sort_order
     from jsonb_to_recordset(coalesce(p_cases, '[]'::jsonb)) as x(
@@ -154,7 +154,7 @@ begin
         price numeric, rare_boost numeric, case_image text, drop_pool text[], is_active boolean, sort_order integer
     );
 
-    delete from public.shop_drops;
+    delete from public.shop_drops where true;
     insert into public.shop_drops (item_name, rarity, item_value, weight, tier, image_url)
     select item_name, rarity, item_value, weight, tier, image_url
     from jsonb_to_recordset(coalesce(p_drops, '[]'::jsonb)) as x(
