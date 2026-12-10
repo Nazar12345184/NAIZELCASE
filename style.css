@@ -1202,3 +1202,72 @@ header .header-user-badge {
     .site-nav a, .home-page .site-nav a { padding: 7px 0 3px; font-size: 11px; }
 }
 
+/* Phone layouts across every page */
+@media (max-width: 640px) {
+    html, body { width: 100%; min-width: 320px; overflow-x: hidden; }
+    img, video, canvas, iframe { max-width: 100%; }
+
+    .registration-page { min-height: 100svh; padding: 24px 16px; align-items: flex-start; }
+    .registration-card { width: 100%; padding: 24px 20px; }
+    .registration-description { margin-bottom: 22px; }
+    .auth-tabs { margin-bottom: 22px; }
+    .auth-tab { min-height: 46px; }
+    .registration-submit, #login-form button { width: 100%; min-height: 48px; }
+
+    .account-page, .account-dashboard { width: 100%; }
+    .account-sidebar, .account-main-panel { min-width: 0; padding: 18px 16px; }
+    .account-main-panel h1 { font-size: clamp(26px, 8vw, 36px); overflow-wrap: anywhere; }
+    .account-link, .account-link code, .steam-id, .steam-profile-info { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+    .account-link-section, .account-trade-section, #steam-trade-form, #steam-trade-url { min-width: 0; }
+    #steam-trade-form { grid-template-columns: minmax(0, 1fr); }
+    #steam-trade-form input, #steam-trade-form button, .account-link-section button { width: 100%; min-height: 46px; }
+    .account-main-panel .steam-profile { padding: 16px; }
+    .account-main-panel .steam-profile-details { align-items: flex-start; flex-direction: column; gap: 16px; padding: 16px; }
+
+    .topup-dialog { max-height: calc(100svh - 24px); overflow-y: auto; }
+    .topup-dialog form { padding: 20px; }
+    .topup-dialog-header { gap: 10px; }
+    .topup-dialog-header h2 { font-size: 20px; }
+
+    .home-page .hero-copy h1 { font-size: clamp(42px, 13vw, 66px); }
+    .home-page .hero-actions { align-items: stretch; flex-direction: column; }
+    .home-page .hero-actions a, .home-page .hero-actions button { width: 100%; text-align: center; }
+    .home-page .showcase, .home-page .tops, .home-page .home-section { padding-right: 18px; padding-left: 18px; }
+
+    .shop-main { width: calc(100% - 32px); padding-top: 30px; }
+    .shop-intro h1 { font-size: clamp(32px, 10vw, 46px); overflow-wrap: anywhere; }
+    .shop-tabs { width: 100%; }
+    .shop-tabs [role="tab"] { min-height: 44px; }
+    .shop-section-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+    .shop-case { min-width: 0; }
+    .shop-case-bottom { align-items: stretch; flex-direction: column; gap: 12px; }
+    .shop-case-bottom button, .inventory-sell-button { width: 100%; min-height: 44px; }
+    .promo-entry { padding: 14px; }
+    .promo-entry > div { align-items: stretch; flex-direction: column; }
+    .promo-entry button { min-height: 44px; }
+    .drop-dialog { max-height: calc(100svh - 24px); padding: 18px; overflow-y: auto; }
+    .drop-dialog h2 { font-size: 21px; }
+    .case-roulette { margin: 16px 0 20px; }
+    .upgrade-machine-card { padding: 18px 14px; }
+    .upgrade-wheel { width: min(82vw, 300px); }
+    .upgrade-wheel-legend { gap: 12px; font-size: 7px; }
+
+    .admin-main { width: calc(100% - 32px); padding: 30px 0 56px; }
+    .admin-heading h1 { font-size: clamp(32px, 10vw, 46px); }
+    .admin-card { min-width: 0; padding: 16px; }
+    .admin-card-heading { gap: 10px; }
+    .admin-form-grid { grid-template-columns: minmax(0, 1fr); }
+    .admin-form-grid button, .admin-card > button, .admin-card form > button { width: 100%; min-height: 44px; }
+    .admin-json { min-height: 220px; font-size: 10px; }
+    .admin-table { min-width: 560px; }
+}
+
+@media (max-width: 380px) {
+    .site-header, .home-page .site-header { padding-right: 14px; padding-left: 14px; }
+    .site-nav, .home-page .site-nav { gap: 5px; }
+    .site-nav a, .home-page .site-nav a { font-size: 10px; }
+    .shop-main, .admin-main { width: calc(100% - 24px); }
+    .account-sidebar, .account-main-panel { padding-right: 12px; padding-left: 12px; }
+    .registration-card { padding: 21px 16px; }
+}
+
